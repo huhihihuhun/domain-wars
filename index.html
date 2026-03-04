@@ -1,0 +1,778 @@
+<!DOCTYPE html>
+
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>DOMAIN WARS</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
+body{background:#080c14;color:#e2e8f0;font-family:'Courier New',monospace;height:100dvh;display:flex;flex-direction:column;overflow:hidden;user-select:none;}
+#header{display:flex;justify-content:space-between;align-items:center;padding:6px 8px;border-bottom:1px solid #1f2937;flex-shrink:0;gap:6px;flex-wrap:wrap;}
+#title{font-size:15px;letter-spacing:3px;color:#34d399;font-weight:bold;}
+#subtitle{font-size:9px;color:#374151;}
+#controls{display:flex;gap:5px;align-items:center;flex-wrap:wrap;}
+.btn{background:#111827;border:1px solid #374151;color:#9ca3af;padding:2px 8px;border-radius:3px;cursor:pointer;font-size:12px;font-family:inherit;touch-action:manipulation;}
+.btn:active{filter:brightness(1.3);}
+#phase-indicator{padding:2px 7px;border-radius:4px;font-size:10px;}
+#main{display:flex;gap:8px;flex:1;overflow:hidden;padding:6px 8px;min-height:0;}
+#map-col{display:flex;flex-direction:column;gap:5px;flex:1;overflow:hidden;min-width:0;}
+#map-scroll{overflow:auto;flex:1;-webkit-overflow-scrolling:touch;}
+#map-grid{display:grid;gap:0;}
+.cell{position:relative;cursor:pointer;touch-action:manipulation;border:1px solid #1a1f2e;}
+.cell-top-bar{position:absolute;top:0;left:0;right:0;height:2px;pointer-events:none;}
+.cell-reach-dot{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;}
+.cell-unit{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none;}
+.unit-circle{border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:bold;color:#0d1117;border:1px solid #fff;}
+.unit-hp{background:#1f2937;border-radius:1px;overflow:hidden;}
+.unit-hp-fill{height:100%;}
+.cell-res{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;opacity:0.85;}
+.wall-n{position:absolute;top:0;left:0;right:0;height:2px;background:#f97316;pointer-events:none;z-index:2;}
+.wall-s{position:absolute;bottom:0;left:0;right:0;height:2px;background:#f97316;pointer-events:none;z-index:2;}
+.wall-w{position:absolute;top:0;left:0;bottom:0;width:2px;background:#f97316;pointer-events:none;z-index:2;}
+.wall-e{position:absolute;top:0;right:0;bottom:0;width:2px;background:#f97316;pointer-events:none;z-index:2;}
+#bottom-panel{display:flex;gap:5px;flex-wrap:wrap;align-items:center;flex-shrink:0;}
+#hover-info{background:#111827;border:1px solid #1f2937;border-radius:4px;padding:3px 7px;font-size:10px;color:#6b7280;display:flex;gap:7px;display:none;}
+#action-panel{background:#0d1117;border:1px solid #34d399;border-radius:5px;padding:5px 7px;display:flex;gap:4px;flex-wrap:wrap;display:none;}
+.action-btn{padding:4px 8px;border-radius:3px;border:1px solid #34d399;background:#052e16;color:#34d399;cursor:pointer;font-size:10px;font-family:inherit;touch-action:manipulation;}
+.action-btn:active{filter:brightness(1.3);}
+#end-turn-btn{padding:5px 14px;background:#052e16;border:1px solid #34d399;color:#34d399;cursor:pointer;border-radius:4px;font-size:11px;font-family:inherit;letter-spacing:2px;touch-action:manipulation;}
+#end-turn-btn:active{filter:brightness(1.3);}
+#sidebar{width:155px;display:flex;flex-direction:column;gap:5px;flex-shrink:0;overflow-y:auto;}
+.side-box{background:#111827;border:1px solid #1f2937;border-radius:5px;padding:7px;}
+.side-title{color:#374151;font-size:8px;margin-bottom:4px;letter-spacing:1px;}
+.faction-row{margin-bottom:3px;}
+.faction-name{font-size:9px;}
+.faction-bar-bg{height:2px;background:#1f2937;border-radius:1px;overflow:hidden;margin-top:1px;}
+.faction-bar{height:100%;}
+.res-row{display:flex;justify-content:space-between;margin-bottom:2px;}
+.res-label{font-size:10px;color:#6b7280;}
+.res-val{font-size:11px;font-weight:bold;}
+#log-box{flex:1;min-height:60px;}
+#log-inner{overflow-y:auto;max-height:150px;}
+.log-line{font-size:8px;margin-bottom:2px;line-height:1.4;}
+#overlay{position:fixed;inset:0;background:rgba(0,0,0,0.92);display:none;align-items:center;justify-content:center;z-index:100;}
+#overlay.show{display:flex;}
+#overlay-box{background:#0d1117;border-radius:12px;padding:36px 48px;text-align:center;}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:0.6}}
+.ai-pulse{animation:pulse 1s infinite;}
+::-webkit-scrollbar{width:4px;height:4px}
+::-webkit-scrollbar-track{background:#111827}
+::-webkit-scrollbar-thumb{background:#374151;border-radius:2px}
+</style>
+</head>
+<body>
+<div id="header">
+  <div>
+    <div id="title">⚔ DOMAIN WARS</div>
+    <div id="subtitle">50×50 | 勝利:<span id="win-cells"></span>マス | 部隊:<span id="unit-count">4</span></div>
+  </div>
+  <div id="controls">
+    <span id="turn-disp" style="background:#111827;border:1px solid #1f2937;border-radius:4px;padding:2px 8px;font-size:11px;">T<b>1</b></span>
+    <button class="btn" onclick="zoom(-2)">−</button>
+    <span id="zoom-disp" style="font-size:9px;color:#4b5563;min-width:24px;text-align:center;">14</span>
+    <button class="btn" onclick="zoom(2)">＋</button>
+    <div id="phase-indicator">▶ 自分のターン</div>
+    <button class="btn" onclick="showSave()">💾 セーブ</button>
+    <button class="btn" onclick="showLoad()">📂 ロード</button>
+    <button class="btn" onclick="resetGame()">NEW</button>
+  </div>
+</div>
+<div id="main">
+  <div id="map-col">
+    <div id="map-scroll">
+      <div id="map-grid"></div>
+    </div>
+    <div id="bottom-panel">
+      <div id="hover-info"></div>
+      <div id="action-panel"></div>
+      <button id="end-turn-btn" onclick="endTurn()">▶▶ ターン終了</button>
+    </div>
+  </div>
+  <div id="sidebar">
+    <div class="side-box">
+      <div class="side-title">領土/<span id="total-cells"></span></div>
+      <div id="territory-bars"></div>
+    </div>
+    <div class="side-box">
+      <div class="side-title">資源</div>
+      <div id="res-display"></div>
+    </div>
+    <div class="side-box" id="log-box">
+      <div class="side-title">ログ</div>
+      <div id="log-inner"></div>
+    </div>
+  </div>
+</div>
+<div id="overlay">
+  <div id="overlay-box">
+    <div id="overlay-icon" style="font-size:44px;margin-bottom:10px;"></div>
+    <div id="overlay-title" style="font-size:22px;letter-spacing:5px;font-weight:bold;margin-bottom:16px;"></div>
+    <div id="overlay-turn" style="color:#6b7280;font-size:12px;margin-bottom:20px;"></div>
+    <button class="btn" style="padding:8px 28px;background:#052e16;border-color:#34d399;color:#34d399;font-size:13px;letter-spacing:3px;" onclick="resetGame()">NEW GAME</button>
+  </div>
+</div>
+
+<script>
+const GW=50,GH=50,WIN=Math.floor(GW*GH*0.45);
+document.getElementById('win-cells').textContent=WIN;
+document.getElementById('total-cells').textContent=GW*GH;
+
+const F={
+  player:  {name:'プレイヤー',color:'#34d399',bg:'#052e16',res:'magic', ai:null},
+  military:{name:'鉄血帝国',  color:'#f87171',bg:'#2d0808',res:'iron',  ai:'aggressive'},
+  merchant:{name:'黄金商会',  color:'#fbbf24',bg:'#2d1a06',res:'gold',  ai:'trader'},
+  nature:  {name:'緑葉同盟',  color:'#4ade80',bg:'#0a1f0a',res:'wood',  ai:'expander'},
+  fortress:{name:'蒼石要塞',  color:'#818cf8',bg:'#130f30',res:'stone', ai:'defender'},
+};
+const RES={
+  magic:{label:'魔石',icon:'💎',color:'#a78bfa'},
+  iron: {label:'鉄鉱',icon:'⚙️',color:'#9ca3af'},
+  gold: {label:'金貨',icon:'🪙',color:'#fbbf24'},
+  wood: {label:'木材',icon:'🌲',color:'#4ade80'},
+  stone:{label:'石材',icon:'🪨',color:'#818cf8'},
+};
+
+const rng=(a,b)=>Math.floor(Math.random()*(b-a+1))+a;
+const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
+const uid=()=>Math.random().toString(36).slice(2,7);
+const manh=(x1,y1,x2,y2)=>Math.abs(x1-x2)+Math.abs(y1-y2);
+function adj4(x,y){return[[x-1,y],[x+1,y],[x,y-1],[x,y+1]].filter(([a,b])=>a>=0&&b>=0&&a<GW&&b<GH);}
+function uAt(x,y){return Object.values(G.units).find(u=>u.x===x&&u.y===y)||null;}
+function cCount(f){let n=0;G.cells.forEach(r=>r.forEach(c=>{if(c.owner===f)n++;}));return n;}
+function cloneC(cells){return cells.map(r=>r.map(c=>({...c,walls:{...c.walls}})));}
+
+// ゲーム状態（グローバル）
+let G={};
+// UI状態（グローバル）
+let SEL=null,REACH=[],ACTIONS=null,ANIM=false;
+let CELL_PX=14;
+
+function bfs(units,cells,unit,range){
+  const vis=new Set([`${unit.x},${unit.y}`]);
+  const q=[[unit.x,unit.y,0]],res=[];
+  while(q.length){
+    const[cx,cy,d]=q.shift();
+    if(d>0)res.push(`${cx},${cy}`);
+    if(d>=range)continue;
+    for(const[nx,ny]of adj4(cx,cy)){
+      const k=`${nx},${ny}`;
+      if(vis.has(k))continue;
+      if(wallBlock(cells,cx,cy,nx,ny,unit.faction))continue;
+      if(Object.values(units).find(u=>u.x===nx&&u.y===ny))continue;
+      vis.add(k);q.push([nx,ny,d+1]);
+    }
+  }
+  return res;
+}
+function wallBlock(cells,x1,y1,x2,y2,faction){
+  const dx=x2-x1,dy=y2-y1;
+  if(Math.abs(dx)+Math.abs(dy)!==1)return false;
+  const dir=dx===1?'E':dx===-1?'W':dy===1?'S':'N';
+  const opp={E:'W',W:'E',N:'S',S:'N'}[dir];
+  if(faction&&cells[y1]?.[x1]?.owner===faction)return false;
+  return !!(cells[y1]?.[x1]?.walls?.[dir]||cells[y2]?.[x2]?.walls?.[opp]);
+}
+
+function mkUnit(faction,x,y){
+  const s={player:{hp:28,max:28,atk:6,def:3},military:{hp:24,max:24,atk:8,def:3},merchant:{hp:20,max:20,atk:5,def:2},nature:{hp:26,max:26,atk:5,def:3},fortress:{hp:32,max:32,atk:5,def:5}};
+  return{id:`${faction[0]}${uid()}`,faction,x,y,...s[faction],moved:false};
+}
+
+function doAttack(atk,tx,ty,cells,units,res){
+  const c=cloneC(cells),u={...units},r=JSON.parse(JSON.stringify(res));
+  let msg='';
+  const tu=Object.values(u).find(x=>x.x===tx&&x.y===ty);
+  const tc=c[ty][tx];
+  const ab=Math.floor((r[atk.faction]?.[F[atk.faction].res]||0)/15);
+  if(tu&&tu.faction!==atk.faction){
+    const db=Math.floor((r[tu.faction]?.[F[tu.faction].res]||0)/15);
+    const dmg=Math.max(1,atk.atk+ab-tu.def-db+rng(-1,2));
+    const hp=u[tu.id].hp-dmg;
+    if(hp<=0){delete u[tu.id];c[ty][tx].owner=atk.faction;msg=`${F[atk.faction].name}が撃破！`;}
+    else{u[tu.id]={...u[tu.id],hp};msg=`${dmg}ダメージ(残${hp})`;}
+  }else if(!tu&&tc.owner&&tc.owner!==atk.faction){
+    const dx=tx-atk.x,dy=ty-atk.y;
+    const wd=dx===1?'E':dx===-1?'W':dy===1?'S':'N';
+    const wo={E:'W',W:'E',N:'S',S:'N'}[wd];
+    const fromOwn=c[atk.y]?.[atk.x]?.owner===atk.faction;
+    const wb=(fromOwn?false:!!c[atk.y]?.[atk.x]?.walls?.[wd])||!!tc.walls?.[wo];
+    const dp=tc.def*3+(wb?5:0),ap=atk.atk+ab+rng(0,2);
+    if(ap>dp+1){const p=tc.owner;c[ty][tx]={...tc,owner:atk.faction,def:0,walls:{}};msg=`${F[p]?.name||'?'}から占領！`;}
+    else msg='侵略は防がれた';
+  }
+  return{cells:c,units:u,resources:r,msg};
+}
+
+function collectRes(){
+  const r=JSON.parse(JSON.stringify(G.resources));
+  const cnt={};Object.keys(F).forEach(f=>{cnt[f]=0;});
+  G.cells.forEach(row=>row.forEach(c=>{if(c.owner)cnt[c.owner]++;}));
+  Object.keys(F).forEach(f=>{
+    const n=cnt[f];if(!n)return;
+    const base=Math.max(1,Math.floor(n/5));
+    Object.keys(RES).forEach(k=>{r[f][k]=(r[f][k]||0)+base;});
+    r[f][F[f].res]=(r[f][F[f].res]||0)+base;
+  });
+  G.cells.forEach(row=>row.forEach(c=>{if(c.owner&&c.res)r[c.owner][c.res]=(r[c.owner][c.res]||0)+3;}));
+  G.resources=r;
+}
+
+function checkWin(){
+  const pC=cCount('player'),pU=Object.values(G.units).filter(u=>u.faction==='player').length;
+  if(pC===0&&pU===0)return 'lose';
+  if(pC>=WIN)return 'win';
+  return['military','merchant','nature','fortress'].every(f=>cCount(f)===0&&!Object.values(G.units).find(u=>u.faction===f))?'win':null;
+}
+
+function addLog(msg){G.log.unshift(msg);if(G.log.length>50)G.log.pop();}
+
+// タップ処理
+function tap(x,y){
+  if(G.phase!=='player'||ANIM)return;
+  if(ACTIONS){hideActions();render();return;}
+
+  const clicked=uAt(x,y);
+
+  if(SEL!==null){
+    const su=G.units[SEL];
+    if(!su){SEL=null;REACH=[];render();return;}
+    const stay=su.x===x&&su.y===y;
+    const canMove=REACH.includes(`${x},${y}`);
+
+    if((stay||canMove)&&!su.moved){
+      const dx=stay?su.x:x,dy=stay?su.y:y;
+      // 移動確定
+      su.x=dx;su.y=dy;su.moved=true;
+      SEL=null;REACH=[];
+      // アクション候補
+      const opts=[];let hA=false,hE=false,hT=false;
+      for(const[ax,ay]of adj4(dx,dy)){
+        const au=uAt(ax,ay);const ac=G.cells[ay][ax];
+        if(!hA&&((au&&au.faction!=='player')||(ac.owner&&ac.owner!=='player'&&!au))){opts.push({t:'attack',l:'⚔️ 攻撃/侵略'});hA=true;}
+        if(!hE&&!ac.owner){opts.push({t:'expand',l:'🌱 拡大(木材3)'});hE=true;}
+        if(!hT&&ac.res){opts.push({t:'trade',l:'💰 交易(金貨+5)'});hT=true;}
+      }
+      opts.push({t:'spawn', l:'🪖 生成(金貨50)'});
+      opts.push({t:'heal',  l:'💚 回復(魔石8)'});
+      opts.push({t:'defend',l:'🛡️ 防御(石材5)'});
+      opts.push({t:'wall',  l:'🧱 防壁(石8+鉄5)'});
+      opts.push({t:'skip',  l:'⏭️ スキップ'});
+      ACTIONS={x:dx,y:dy,uid:Object.keys(G.units).find(k=>G.units[k]===su),opts};
+      showActions();render();return;
+    }
+    if(clicked&&clicked.faction==='player'&&!clicked.moved){
+      SEL=Object.keys(G.units).find(k=>G.units[k]===clicked);
+      REACH=bfs(G.units,G.cells,clicked,2);
+      render();return;
+    }
+    SEL=null;REACH=[];render();return;
+  }
+  if(clicked&&clicked.faction==='player'&&!clicked.moved){
+    SEL=Object.keys(G.units).find(k=>G.units[k]===clicked);
+    REACH=bfs(G.units,G.cells,clicked,2);
+    render();
+  }
+}
+
+function execAction(type){
+  if(!ACTIONS)return;
+  const{x,y,uid}=ACTIONS;
+  const unit=G.units[uid];
+  if(!unit){hideActions();render();return;}
+  let msg='';
+
+  if(type==='attack'){
+    for(const[ax,ay]of adj4(x,y)){
+      const au=uAt(ax,ay);const ac=G.cells[ay][ax];
+      if((au&&au.faction!=='player')||(ac.owner&&ac.owner!=='player'&&!au)){
+        const r=doAttack(unit,ax,ay,G.cells,G.units,G.resources);
+        G.cells=r.cells;G.units=r.units;G.resources=r.resources;msg=r.msg;break;
+      }
+    }
+    if(!msg)msg='攻撃対象なし';
+  }else if(type==='expand'){
+    if((G.resources.player.wood||0)>=3){
+      let ok=false;
+      for(const[ax,ay]of adj4(x,y)){if(!G.cells[ay][ax].owner){G.cells[ay][ax].owner='player';G.resources.player.wood-=3;msg='拡大！木材-3';ok=true;break;}}
+      if(!ok)msg='拡大先なし';
+    }else msg='木材不足';
+  }else if(type==='trade'){
+    G.resources.player.gold=(G.resources.player.gold||0)+5;msg='交易！金貨+5';
+  }else if(type==='spawn'){
+    const cost={gold:50};
+    if(Object.entries(cost).every(([k,v])=>(G.resources.player[k]||0)>=v)){
+      let ok=false;
+      for(const[ax,ay]of adj4(x,y)){
+        if(G.cells[ay][ax].owner==='player'&&!uAt(ax,ay)){
+          const nu=mkUnit('player',ax,ay);nu.moved=true;
+          G.units[nu.id]=nu;
+          Object.entries(cost).forEach(([k,v])=>{G.resources.player[k]-=v;});
+          msg='生成！';ok=true;break;
+        }
+      }
+      if(!ok)msg='空き自陣なし';
+    }else msg='資源不足(金貨50)';
+  }else if(type==='heal'){
+    if((G.resources.player.magic||0)>=8){
+      const hp=clamp(unit.hp+10,0,unit.max);unit.hp=hp;G.resources.player.magic-=8;msg=`HP+10！`;
+    }else msg='魔石不足';
+  }else if(type==='defend'){
+    if((G.resources.player.stone||0)>=5){
+      if(G.cells[y][x].def<3){G.cells[y][x].def++;G.resources.player.stone-=5;msg='防御強化';}
+      else msg='最大防衛';
+    }else msg='石材不足';
+  }else if(type==='wall'){
+    if((G.resources.player.stone||0)>=8&&(G.resources.player.iron||0)>=5){
+      if(G.cells[y][x].owner==='player'){
+        [['N',0,-1,'S'],['S',0,1,'N'],['E',1,0,'W'],['W',-1,0,'E']].forEach(([d,ddx,ddy,op])=>{
+          const nx=x+ddx,ny=y+ddy;
+          if(nx>=0&&ny>=0&&nx<GW&&ny<GH){G.cells[y][x].walls[d]=true;G.cells[ny][nx].walls[op]=true;}
+        });
+        G.resources.player.stone-=8;G.resources.player.iron-=5;msg='防壁設置';
+      }else msg='自陣のみ';
+    }else msg='資源不足';
+  }else msg='スキップ';
+
+  addLog(msg);
+  hideActions();
+  const win=checkWin();
+  if(win){G.phase='over';G.winner=win;render();showOverlay();return;}
+  // 全員行動済みなら自動でAIターン
+  if(Object.values(G.units).filter(u=>u.faction==='player'&&!u.moved).length===0){
+    render();startAI();
+  }else render();
+}
+
+function hideActions(){ACTIONS=null;document.getElementById('action-panel').style.display='none';}
+function showActions(){
+  if(!ACTIONS)return;
+  const panel=document.getElementById('action-panel');
+  panel.innerHTML='';
+  panel.style.display='flex';
+  ACTIONS.opts.forEach(o=>{
+    const b=document.createElement('button');
+    b.className='action-btn';b.textContent=o.l;
+    b.ontouchend=e=>{e.preventDefault();execAction(o.t);};
+    b.onclick=e=>{if(e.detail===0)return;execAction(o.t);};
+    panel.appendChild(b);
+  });
+}
+
+// AI
+// 各陣営の資源で増援を試みる（共通）
+function trySpawn(unit,f,spRes,spCost,maxUnits){
+  const count=Object.values(G.units).filter(u=>u.faction===f).length;
+  if(count>=maxUnits)return false;
+  if((G.resources[f][spRes]||0)<spCost)return false;
+  for(const[ax,ay]of adj4(unit.x,unit.y)){
+    if(!uAt(ax,ay)&&G.cells[ay][ax].owner===f){
+      const nu=mkUnit(f,ax,ay);nu.moved=true;
+      G.units[nu.id]=nu;G.resources[f][spRes]-=spCost;
+      return true;
+    }
+  }
+  return false;
+}
+// 防壁を自陣の境界マスに設置（共通）
+function tryWall(f,resStone,resCost){
+  if((G.resources[f].stone||0)<resCost)return false;
+  // 自陣と隣接する敵/中立の境界マスを探して防壁設置
+  for(let y=0;y<GH;y++)for(let x=0;x<GW;x++){
+    if(G.cells[y][x].owner!==f)continue;
+    let isBorder=false;
+    for(const[ax,ay]of adj4(x,y)){const ec=G.cells[ay][ax];if(ec.owner!==f)isBorder=true;}
+    if(!isBorder)continue;
+    // 壁がまだない方向に設置
+    let placed=false;
+    for(const[d,dx,dy,op]of[['N',0,-1,'S'],['S',0,1,'N'],['E',1,0,'W'],['W',-1,0,'E']]){
+      const nx=x+dx,ny=y+dy;
+      if(nx<0||ny<0||nx>=GW||ny>=GH)continue;
+      if(G.cells[y][x].walls[d])continue;
+      if(G.cells[ny][nx].owner===f)continue; // 自陣内は不要
+      G.cells[y][x].walls[d]=true;G.cells[ny][nx].walls[op]=true;
+      placed=true;
+    }
+    if(placed){G.resources[f].stone-=resCost;return true;}
+  }
+  return false;
+}
+
+function aiStep(unit){
+  if(unit.faction==='player')return;
+  const f=unit.faction,ai=F[f]?.ai;if(!ai)return;
+  const reach=bfs(G.units,G.cells,unit,2);
+  let tx=unit.x,ty=unit.y,act='skip';
+  const PREP=G.turn<=10;
+  const near=(pred)=>{
+    let best=Infinity,bx=-1,by=-1;
+    for(let y=0;y<GH;y++)for(let x=0;x<GW;x++){
+      if(pred(x,y)){const d=manh(unit.x,unit.y,x,y);if(d<best){best=d;bx=x;by=y;}}
+    }
+    return bx>=0?{x:bx,y:by}:null;
+  };
+  const nearEnemy=()=>near((x,y)=>{const eu=uAt(x,y);const ec=G.cells[y][x];return(eu&&eu.faction!==f)||(ec.owner&&ec.owner!==f&&!uAt(x,y));});
+  const nearEmpty=()=>near((x,y)=>!G.cells[y][x].owner);
+  const adjEnemy=()=>{for(const[ax,ay]of adj4(unit.x,unit.y)){const eu=uAt(ax,ay);const ec=G.cells[ay][ax];if((eu&&eu.faction!==f)||(ec.owner&&ec.owner!==f&&!eu))return{x:ax,y:ay};}return null;};
+
+  // ── 準備期間(T1-10): 全陣営拡大優先 ──
+  if(PREP){
+    const t=nearEmpty()||near((x,y)=>!!G.cells[y][x].res&&G.cells[y][x].owner!==f);
+    if(t){tx=t.x;ty=t.y;act='expand';}
+    // 軍事は準備中も増援を積極的に
+    if(f==='military'&&act==='skip')trySpawn(unit,f,'iron',15,8);
+
+  // ── 鉄血帝国(aggressive): 侵略・生成最優先 ──
+  } else if(ai==='aggressive'){
+    // 十分な兵力があれば積極攻勢、なければ生成
+    const myCount=Object.values(G.units).filter(u=>u.faction===f).length;
+    if(myCount<5&&trySpawn(unit,f,'iron',15,8)){act='spawned';}
+    else{
+      // プレイヤー優先→他陣営
+      const t=near((x,y)=>{const eu=uAt(x,y);return(eu&&eu.faction==='player')||G.cells[y][x].owner==='player';})
+             ||nearEnemy();
+      if(t){tx=t.x;ty=t.y;act='attack';}
+      else{const t2=nearEmpty();if(t2){tx=t2.x;ty=t2.y;act='expand';}}
+      // 隣接敵がいれば移動より攻撃優先
+      const ae=adjEnemy();if(ae){tx=ae.x;ty=ae.y;act='attack';}
+    }
+    // 資源が余ってたら追加生成
+    if(act!=='spawned'&&(G.resources[f].iron||0)>=25)trySpawn(unit,f,'iron',15,8);
+
+  // ── 黄金商会(trader): 資源ノード確保・交易・外交 ──
+  } else if(ai==='trader'){
+    // 資源ノード未確保を最優先で確保
+    const resNode=near((x,y)=>!!G.cells[y][x].res&&G.cells[y][x].owner!==f);
+    if(resNode){tx=resNode.x;ty=resNode.y;act='expand';}
+    else{
+      // 自陣資源ノードで交易（金貨蓄積）
+      const ownRes=near((x,y)=>!!G.cells[y][x].res&&G.cells[y][x].owner===f);
+      if(ownRes){tx=ownRes.x;ty=ownRes.y;act='trade';}
+      else{
+        const t=nearEmpty();if(t){tx=t.x;ty=t.y;act='expand';}
+      }
+    }
+    // 隣接敵は自衛で排除
+    const ae=adjEnemy();if(ae){tx=ae.x;ty=ae.y;act='attack';}
+    // 金貨が十分なら増援
+    if((G.resources[f].gold||0)>=40)trySpawn(unit,f,'gold',30,6);
+
+  // ── 緑葉同盟(expander): 領土拡大・群体戦術 ──
+  } else if(ai==='expander'){
+    // 中立地を貪欲に拡大
+    const t=nearEmpty();if(t){tx=t.x;ty=t.y;act='expand';}
+    // 数的優位なら攻撃
+    const myCount=Object.values(G.units).filter(u=>u.faction===f).length;
+    const ae=adjEnemy();
+    if(ae&&myCount>=4){tx=ae.x;ty=ae.y;act='attack';}
+    else if(!t&&ae){tx=ae.x;ty=ae.y;act='attack';}
+    // 領土が多い時は増援で群体化
+    if((G.resources[f].wood||0)>=20)trySpawn(unit,f,'wood',15,8);
+
+  // ── 蒼石要塞(defender): 防壁構築・拠点防衛 ──
+  } else if(ai==='defender'){
+    const myCount=Object.values(G.units).filter(u=>u.faction===f).length;
+    // T20まで拡大して領土を確保
+    if(G.turn<=20){
+      const t=nearEmpty();if(t){tx=t.x;ty=t.y;act='expand';}
+      // 拡大しながら防壁も積極設置
+      if((G.resources[f].stone||0)>=6)tryWall(f,'stone',6);
+    } else {
+      // 防壁建設が最優先
+      if((G.resources[f].stone||0)>=6){tryWall(f,'stone',6);act='wall_built';}
+      // 自陣に侵入した敵を攻撃
+      const intruder=near((x,y)=>{const eu=uAt(x,y);return eu&&eu.faction!==f&&G.cells[y][x].owner===f;});
+      if(intruder){tx=intruder.x;ty=intruder.y;act='attack';}
+      // 境界で防御強化
+      const border=near((x,y)=>{
+        if(G.cells[y][x].owner!==f)return false;
+        return adj4(x,y).some(([ax,ay])=>G.cells[ay][ax].owner&&G.cells[ay][ax].owner!==f);
+      });
+      if(border&&act!=='attack'){tx=border.x;ty=border.y;act='defend';}
+    }
+    // 石材が余ったら増援（守備兵）
+    if(myCount<5&&(G.resources[f].stone||0)>=30)trySpawn(unit,f,'stone',20,6);
+  }
+
+  // ── 移動実行 ──
+  let nx=unit.x,ny=unit.y;
+  if(!(tx===unit.x&&ty===unit.y)&&act!=='spawned'&&act!=='wall_built'){
+    let best=Infinity;
+    for(const k of reach){
+      const[kx,ky]=k.split(',').map(Number);
+      if(act==='attack'&&kx===tx&&ky===ty)continue;
+      const sc=manh(kx,ky,tx,ty);if(sc<best){best=sc;nx=kx;ny=ky;}
+    }
+  }
+  unit.x=nx;unit.y=ny;unit.moved=true;
+
+  // ── アクション実行 ──
+  if(act==='attack'){
+    // ユニット攻撃を優先（隣接敵ユニットを先に探す）
+    let attacked=false;
+    for(const[ax,ay]of adj4(nx,ny)){
+      const eu=uAt(ax,ay);
+      if(eu&&eu.faction!==f){
+        const r=doAttack(unit,ax,ay,G.cells,G.units,G.resources);
+        G.cells=r.cells;G.units=r.units;G.resources=r.resources;
+        if(r.msg)addLog(r.msg);attacked=true;break;
+      }
+    }
+    // ユニットがいなければ領土攻撃
+    if(!attacked){
+      for(const[ax,ay]of adj4(nx,ny)){
+        const eu=uAt(ax,ay);const ec=G.cells[ay][ax];
+        if(ec.owner&&ec.owner!==f&&!eu){
+          const r=doAttack(unit,ax,ay,G.cells,G.units,G.resources);
+          G.cells=r.cells;G.units=r.units;G.resources=r.resources;
+          if(r.msg)addLog(r.msg);break;
+        }
+      }
+    }
+  }else if(act==='expand'){
+    for(const[ax,ay]of[[nx,ny],...adj4(nx,ny)]){if(!G.cells[ay][ax].owner){G.cells[ay][ax].owner=f;break;}}
+  }else if(act==='trade'){
+    G.resources[f].gold=(G.resources[f].gold||0)+5;
+  }else if(act==='defend'){
+    if(G.cells[ny][nx].owner===f&&G.cells[ny][nx].def<3)G.cells[ny][nx].def++;
+  }
+}
+
+let aiQueue=[];
+function startAI(){
+  G.phase='ai';
+  document.getElementById('end-turn-btn').style.display='none';
+  aiQueue=['military','merchant','nature','fortress'];
+  ANIM=true;
+  updatePhaseIndicator();
+  runNextAI();
+}
+function runNextAI(){
+  if(aiQueue.length===0){
+    // AIターン終了
+    collectRes();
+    Object.values(G.units).forEach(u=>{u.moved=false;});
+    G.turn++;
+    const win=checkWin();
+    if(win){G.phase='over';G.winner=win;ANIM=false;render();showOverlay();return;}
+    G.phase='player';
+    ANIM=false;
+    addLog(`── T${G.turn} ──`);
+    render();
+    return;
+  }
+  const f=aiQueue.shift();
+  // factionのユニットを順番に動かす
+  const fUnits=Object.values(G.units).filter(u=>u.faction===f&&!u.moved);
+  fUnits.forEach(u=>aiStep(u));
+  render();
+  setTimeout(runNextAI,350);
+}
+
+function endTurn(){
+  if(G.phase!=='player'||ANIM)return;
+  SEL=null;REACH=[];hideActions();
+  startAI();
+}
+
+// 描画
+function render(){
+  renderMap();
+  renderSidebar();
+  updatePhaseIndicator();
+  document.getElementById('unit-count').textContent=Object.values(G.units).filter(u=>u.faction==='player').length;
+  document.getElementById('turn-disp').innerHTML=`T<b>${G.turn}</b>`;
+  document.getElementById('end-turn-btn').style.display=(G.phase==='player'&&!ACTIONS)?'':'none';
+  if(ACTIONS)showActions();
+}
+
+function renderMap(){
+  const grid=document.getElementById('map-grid');
+  grid.style.gridTemplateColumns=`repeat(${GW},${CELL_PX}px)`;
+  // セルが既にあれば更新のみ、なければ生成
+  const cells=grid.children;
+  const total=GW*GH;
+  if(cells.length!==total){
+    grid.innerHTML='';
+    for(let i=0;i<total;i++){
+      const el=document.createElement('div');
+      el.className='cell';
+      el.dataset.i=i;
+      const x=i%GW,y=Math.floor(i/GW);
+      el.ontouchend=e=>{e.preventDefault();e.stopPropagation();tap(x,y);};
+      el.onclick=e=>{if(e.detail===0)return;tap(x,y);};
+      el.onmouseenter=()=>showHover(x,y);
+      grid.appendChild(el);
+    }
+  }
+  for(let i=0;i<total;i++){
+    const el=cells[i];
+    const x=i%GW,y=Math.floor(i/GW);
+    const cell=G.cells[y][x];
+    const unit=uAt(x,y);
+    const key=`${x},${y}`;
+    const isR=REACH.includes(key);
+    const isS=!!(SEL&&G.units[SEL]?.x===x&&G.units[SEL]?.y===y);
+    const isA=!!(ACTIONS?.x===x&&ACTIONS?.y===y);
+
+    let bg='#0d1117';
+    if(cell.owner&&F[cell.owner])bg=F[cell.owner].bg;
+    if(isR)bg='#0c1a2e';
+    if(isS||isA)bg='#052e16';
+
+    el.style.cssText=`width:${CELL_PX}px;height:${CELL_PX}px;background:${bg};border:1px solid ${isS||isA?'#34d399':isR?'#3b82f6':cell.owner&&F[cell.owner]?F[cell.owner].color+'28':'#1a1f2e'};outline:${isS||isA?'2px solid #34d399':isR?'1px solid #3b82f688':'none'};outline-offset:-1px;position:relative;cursor:pointer;box-sizing:border-box;`;
+
+    let inner='';
+    if(cell.owner&&F[cell.owner])inner+=`<div style="position:absolute;top:0;left:0;right:0;height:2px;background:${F[cell.owner].color};opacity:0.5;pointer-events:none;"></div>`;
+    if(cell.res&&!unit&&CELL_PX>=10)inner+=`<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:${Math.max(7,CELL_PX-6)}px;pointer-events:none;opacity:0.85;">${RES[cell.res].icon}</div>`;
+    if(cell.def>0&&!unit)inner+=`<div style="position:absolute;bottom:0;right:1px;font-size:6px;color:#818cf8;pointer-events:none;line-height:1;">${cell.def}</div>`;
+    if(cell.walls?.N)inner+=`<div style="position:absolute;top:0;left:0;right:0;height:2px;background:#f97316;z-index:2;pointer-events:none;"></div>`;
+    if(cell.walls?.S)inner+=`<div style="position:absolute;bottom:0;left:0;right:0;height:2px;background:#f97316;z-index:2;pointer-events:none;"></div>`;
+    if(cell.walls?.W)inner+=`<div style="position:absolute;top:0;left:0;bottom:0;width:2px;background:#f97316;z-index:2;pointer-events:none;"></div>`;
+    if(cell.walls?.E)inner+=`<div style="position:absolute;top:0;right:0;bottom:0;width:2px;background:#f97316;z-index:2;pointer-events:none;"></div>`;
+    if(isR&&!unit)inner+=`<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;"><div style="width:${Math.max(3,CELL_PX/4)}px;height:${Math.max(3,CELL_PX/4)}px;border-radius:50%;background:#3b82f6;opacity:0.7;"></div></div>`;
+    if(unit&&F[unit.faction]){
+      const sz=Math.max(6,CELL_PX-4);const fs=Math.max(5,CELL_PX/3);
+      inner+=`<div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none;">
+        <div style="width:${sz}px;height:${sz}px;border-radius:50%;background:${F[unit.faction].color};display:flex;align-items:center;justify-content:center;font-size:${fs}px;font-weight:bold;color:#0d1117;opacity:${unit.moved?0.4:1};border:1px solid ${unit.moved?'#555':'#fff'};box-sizing:border-box;">${CELL_PX>=10?(unit.faction==='player'?'P':unit.faction[0].toUpperCase()):''}</div>
+        ${CELL_PX>=12?`<div style="width:${CELL_PX-4}px;height:2px;background:#1f2937;border-radius:1px;overflow:hidden;"><div style="width:${(unit.hp/unit.max)*100}%;height:100%;background:${unit.hp/unit.max>0.6?'#22c55e':unit.hp/unit.max>0.3?'#f59e0b':'#ef4444'};"></div></div>`:''}
+      </div>`;
+    }
+    el.innerHTML=inner;
+  }
+}
+
+function renderSidebar(){
+  // 領土バー
+  const total=GW*GH;
+  const tb=document.getElementById('territory-bars');
+  tb.innerHTML=Object.keys(F).map(f=>{
+    const n=cCount(f);
+    return`<div class="faction-row"><div style="display:flex;justify-content:space-between;"><span class="faction-name" style="color:${f==='player'?F[f].color:'#9ca3af'}">${F[f].name}</span><span style="font-size:9px;color:#e2e8f0;">${n}</span></div><div class="faction-bar-bg"><div class="faction-bar" style="width:${Math.min((n/total)*100,100)}%;background:${F[f].color};"></div></div></div>`;
+  }).join('');
+  // 資源
+  const rd=document.getElementById('res-display');
+  rd.innerHTML=Object.entries(RES).map(([k,v])=>`<div class="res-row"><span class="res-label">${v.icon}${v.label}</span><span class="res-val" style="color:${v.color}">${G.resources.player?.[k]||0}</span></div>`).join('');
+  // ログ
+  document.getElementById('log-inner').innerHTML=G.log.map((m,i)=>`<div class="log-line" style="color:${i===0?'#d1d5db':'#374151'}">${m}</div>`).join('');
+}
+
+function updatePhaseIndicator(){
+  const el=document.getElementById('phase-indicator');
+  if(G.phase==='player'){el.style.background='#052e16';el.style.color='#34d399';el.textContent='▶ 自分のターン';el.classList.remove('ai-pulse');}
+  else if(G.phase==='ai'){el.style.background='#1e1b4b';el.style.color='#818cf8';el.textContent='⟳ AI中...';el.classList.add('ai-pulse');}
+  else{el.style.background='#4a0404';el.style.color='#f87171';el.textContent=G.winner==='win'?'🏆 WIN':'💀 LOSE';el.classList.remove('ai-pulse');}
+}
+
+function showHover(x,y){
+  const cell=G.cells[y][x];const unit=uAt(x,y);
+  const el=document.getElementById('hover-info');
+  el.style.display='flex';
+  const owner=cell.owner&&F[cell.owner]?`<span style="color:${F[cell.owner].color}">${F[cell.owner].name}</span>`:'<span>中立</span>';
+  const res=cell.res?`<span>${RES[cell.res].icon}</span>`:'';
+  const u=unit&&F[unit.faction]?`<span style="color:${F[unit.faction].color}">HP:${unit.hp}/${unit.max}</span>`:'';
+  el.innerHTML=owner+res+u;
+}
+
+function showOverlay(){
+  const ov=document.getElementById('overlay');
+  document.getElementById('overlay-icon').textContent=G.winner==='win'?'🏆':'💀';
+  document.getElementById('overlay-title').textContent=G.winner==='win'?'VICTORY':'DEFEAT';
+  document.getElementById('overlay-title').style.color=G.winner==='win'?'#34d399':'#ef4444';
+  document.getElementById('overlay-box').style.borderColor=G.winner==='win'?'#34d399':'#ef4444';
+  document.getElementById('overlay-turn').textContent=`${G.turn}ターン`;
+  ov.classList.add('show');
+}
+
+function zoom(delta){
+  CELL_PX=Math.max(6,Math.min(40,CELL_PX+delta));
+  document.getElementById('zoom-disp').textContent=CELL_PX;
+  renderMap();
+}
+
+function initGame(){
+  // セル初期化
+  const cells=Array.from({length:GH},()=>Array.from({length:GW},()=>({owner:null,def:0,res:null,walls:{}})));
+  [{f:'player',ox:1,oy:1},{f:'military',ox:GW-6,oy:1},{f:'merchant',ox:GW-6,oy:GH-6},{f:'nature',ox:1,oy:GH-6}]
+    .forEach(({f,ox,oy})=>{for(let dy=0;dy<5;dy++)for(let dx=0;dx<5;dx++)cells[oy+dy][ox+dx].owner=f;});
+  const cx=Math.floor(GW/2)-2,cy=Math.floor(GH/2)-2;
+  for(let dy=0;dy<5;dy++)for(let dx=0;dx<5;dx++)cells[cy+dy][cx+dx].owner='fortress';
+  const rk=Object.keys(RES);let pl=0,at=0;
+  while(pl<60&&at<2000){const rx=rng(3,GW-4),ry=rng(3,GH-4);if(!cells[ry][rx].res&&!cells[ry][rx].owner){cells[ry][rx].res=rk[pl%5];pl++;}at++;}
+
+  // ユニット初期化
+  const units={};
+  const addU=(f,x,y)=>{const u=mkUnit(f,x,y);units[u.id]=u;};
+  addU('player',2,2);addU('player',3,2);addU('player',2,3);addU('player',3,3);
+  addU('military',GW-4,2);addU('military',GW-5,2);addU('military',GW-4,3);addU('military',GW-5,3);
+  addU('merchant',GW-4,GH-4);addU('merchant',GW-5,GH-4);addU('merchant',GW-4,GH-5);addU('merchant',GW-5,GH-5);
+  addU('nature',2,GH-4);addU('nature',3,GH-4);addU('nature',2,GH-5);addU('nature',3,GH-5);
+  addU('fortress',cx,cy);addU('fortress',cx+4,cy);addU('fortress',cx,cy+4);addU('fortress',cx+4,cy+4);
+
+  const resources={};
+  Object.keys(F).forEach(f=>{resources[f]={magic:20,iron:20,gold:20,wood:20,stone:20};});
+  resources.player={magic:25,iron:20,gold:20,wood:20,stone:20};
+
+  G={cells,units,resources,turn:1,phase:'player',winner:null,log:['T1 開始']};
+}
+
+function showSave(){
+  const data=btoa(unescape(encodeURIComponent(JSON.stringify({G}))));
+  const modal=document.getElementById('save-modal');
+  document.getElementById('save-code').value=data;
+  modal.style.display='flex';
+}
+function showLoad(){
+  const modal=document.getElementById('load-modal');
+  document.getElementById('load-code').value='';
+  modal.style.display='flex';
+}
+function doLoad(){
+  const code=document.getElementById('load-code').value.trim();
+  try{
+    const data=JSON.parse(decodeURIComponent(escape(atob(code))));
+    SEL=null;REACH=[];ACTIONS=null;ANIM=false;aiQueue=[];
+    document.getElementById('overlay').classList.remove('show');
+    document.getElementById('action-panel').style.display='none';
+    document.getElementById('map-grid').innerHTML='';
+    G=data.G;
+    document.getElementById('load-modal').style.display='none';
+    addLog('ロード完了 T'+G.turn);
+    render();
+  }catch(err){alert('コードが正しくありません');}
+}
+function resetGame(){
+  SEL=null;REACH=[];ACTIONS=null;ANIM=false;aiQueue=[];
+  document.getElementById('overlay').classList.remove('show');
+  document.getElementById('action-panel').style.display='none';
+  document.getElementById('map-grid').innerHTML='';
+  initGame();
+  render();
+}
+
+// 起動
+resetGame();
+</script>
+
+<div id="save-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.85);align-items:center;justify-content:center;z-index:200;">
+  <div style="background:#111827;border:1px solid #34d399;border-radius:8px;padding:20px;width:90%;max-width:400px;">
+    <div style="color:#34d399;font-size:13px;margin-bottom:10px;">💾 セーブコード（コピーして保管）</div>
+    <textarea id="save-code" readonly style="width:100%;height:100px;background:#0d1117;border:1px solid #374151;color:#9ca3af;font-size:9px;padding:6px;border-radius:4px;resize:none;font-family:monospace;box-sizing:border-box;"></textarea>
+    <div style="display:flex;gap:8px;margin-top:10px;">
+      <button class="btn" style="flex:1;" onclick="navigator.clipboard&&navigator.clipboard.writeText(document.getElementById('save-code').value).then(()=>alert('コピーしました！'))">📋 コピー</button>
+      <button class="btn" style="flex:1;" onclick="document.getElementById('save-modal').style.display='none'">閉じる</button>
+    </div>
+  </div>
+</div>
+<div id="load-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.85);align-items:center;justify-content:center;z-index:200;">
+  <div style="background:#111827;border:1px solid #34d399;border-radius:8px;padding:20px;width:90%;max-width:400px;">
+    <div style="color:#34d399;font-size:13px;margin-bottom:10px;">📂 セーブコードを貼り付け</div>
+    <textarea id="load-code" style="width:100%;height:100px;background:#0d1117;border:1px solid #374151;color:#9ca3af;font-size:9px;padding:6px;border-radius:4px;resize:none;font-family:monospace;box-sizing:border-box;" placeholder="セーブコードをここに貼り付け..."></textarea>
+    <div style="display:flex;gap:8px;margin-top:10px;">
+      <button class="btn" style="flex:1;background:#052e16;border-color:#34d399;color:#34d399;" onclick="doLoad()">ロード</button>
+      <button class="btn" style="flex:1;" onclick="document.getElementById('load-modal').style.display='none'">キャンセル</button>
+    </div>
+  </div>
+</div>
+</body>
+</html>
